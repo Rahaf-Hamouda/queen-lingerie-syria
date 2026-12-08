@@ -47,10 +47,25 @@ body {
   margin: 0;
   font-family: "Tajawal", sans-serif;
   color: var(--ink);
-  background: var(--berry);
+  background: var(--blush);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: hidden;
+}
+
+/* One continuous canvas for the whole deck: the slides themselves are
+   transparent, so the backdrop never changes between sections — only the
+   decorations inside each slide do. */
+.site-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(1200px 820px at 88% -12%, rgba(249, 213, 242, 0.8), transparent 62%),
+    radial-gradient(1000px 760px at -12% 18%, rgba(249, 213, 242, 0.62), transparent 64%),
+    radial-gradient(1100px 900px at 50% 118%, rgba(232, 93, 153, 0.16), transparent 66%),
+    linear-gradient(160deg, #FFF8FC 0%, #FDEFF9 48%, #FCE9F5 100%);
 }
 
 h1, h2, h3, h4 {
@@ -316,19 +331,13 @@ img { max-width: 100%; }
 }
 
 .slide--dark {
-  color: #FFF3FA;
-  background:
-    radial-gradient(1100px 700px at 82% -10%, rgba(217, 59, 125, 0.34), transparent 62%),
-    radial-gradient(900px 620px at -8% 112%, rgba(232, 93, 153, 0.24), transparent 62%),
-    linear-gradient(155deg, #2B0B1E 0%, #3D102A 55%, #2B0B1E 100%);
+  color: var(--ink);
+  background: transparent;
 }
 
 .slide--light {
   color: var(--ink);
-  background:
-    radial-gradient(900px 620px at 102% -4%, rgba(249, 213, 242, 0.8), transparent 58%),
-    radial-gradient(820px 540px at -4% 104%, rgba(249, 213, 242, 0.6), transparent 58%),
-    var(--blush);
+  background: transparent;
 }
 
 /* decorative glows */
@@ -342,17 +351,27 @@ img { max-width: 100%; }
 .glow--rose {
   width: 440px;
   height: 440px;
-  background: radial-gradient(circle, rgba(217, 59, 125, 0.5), transparent 70%);
+  background: radial-gradient(circle, rgba(217, 59, 125, 0.3), transparent 70%);
 }
 .glow--pink {
   width: 400px;
   height: 400px;
-  background: radial-gradient(circle, rgba(249, 213, 242, 0.28), transparent 70%);
+  background: radial-gradient(circle, rgba(232, 93, 153, 0.2), transparent 70%);
 }
 .glow--blush {
   width: 480px;
   height: 480px;
-  background: radial-gradient(circle, rgba(249, 213, 242, 0.9), transparent 68%);
+  background: radial-gradient(circle, rgba(232, 93, 153, 0.2), transparent 68%);
+}
+
+/* the blooms breathe slowly on wide screens; phones keep them still so
+   scrolling stays at full frame rate */
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  .glow { animation: glowDrift 24s ease-in-out infinite alternate; }
+}
+@keyframes glowDrift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-26px, 20px, 0) scale(1.09); }
 }
 
 /* crown watermark */
@@ -365,10 +384,10 @@ img { max-width: 100%; }
   aspect-ratio: 1;
 }
 .watermark--cover {
-  color: #F9D5F2;
-  opacity: 0.06;
-  bottom: -12%;
-  left: -6%;
+  color: var(--magenta);
+  opacity: 0.04;
+  bottom: -20%;
+  left: -10%;
   transform: rotate(-10deg);
 }
 .watermark--light {
@@ -395,8 +414,8 @@ img { max-width: 100%; }
   color: rgba(232, 93, 153, 0.55);
   animation: drift var(--dur, 8s) ease-in-out var(--d, 0s) infinite alternate;
 }
-.petals i:nth-child(even) { color: rgba(249, 213, 242, 0.5); }
-.petals i:nth-child(3n) { color: rgba(255, 255, 255, 0.42); }
+.petals i:nth-child(even) { color: rgba(217, 59, 125, 0.4); }
+.petals i:nth-child(3n) { color: rgba(179, 42, 99, 0.3); }
 .petals svg {
   width: var(--s, 12px);
   height: var(--s, 12px);
@@ -443,7 +462,7 @@ img { max-width: 100%; }
   font-size: clamp(0.94rem, 1.2vw, 1.08rem);
   line-height: 1.9;
 }
-.slide--dark .slide-head .lead { color: rgba(249, 213, 242, 0.72); }
+.slide--dark .slide-head .lead { color: var(--ink-soft); }
 
 .kicker {
   display: inline-flex;
@@ -460,9 +479,9 @@ img { max-width: 100%; }
 }
 .kicker .icon { width: 15px; height: 15px; }
 .slide--dark .kicker {
-  background: rgba(249, 213, 242, 0.08);
-  border-color: rgba(232, 93, 153, 0.45);
-  color: #F9D5F2;
+  background: rgba(255, 255, 255, 0.55);
+  border-color: rgba(217, 59, 125, 0.35);
+  color: var(--magenta);
 }
 
 .accent {
@@ -473,11 +492,6 @@ img { max-width: 100%; }
   color: transparent;
   animation: shimmer 7s linear infinite;
 }
-.slide--dark .accent {
-  background-image: linear-gradient(120deg, #E85D99, #F9D5F2 45%, #ffffff 60%, #E85D99);
-  background-size: 220% auto;
-}
-
 @keyframes shimmer {
   to { background-position: 220% center; }
 }
@@ -519,6 +533,7 @@ img { max-width: 100%; }
   width: 100%;
   height: 100%;
   border-radius: 50%;
+  background: #fff;
   object-fit: cover;
   display: block;
   box-shadow: 0 22px 60px -20px rgba(217, 59, 125, 0.85);
@@ -535,8 +550,8 @@ img { max-width: 100%; }
   font-size: clamp(2rem, 5vw, 3.8rem);
   font-weight: 900;
   line-height: 1.3;
-  color: #FFF3FA;
-  text-shadow: 0 12px 40px rgba(217, 59, 125, 0.35);
+  color: var(--berry);
+  text-shadow: 0 14px 40px rgba(217, 59, 125, 0.2);
 }
 
 .cover-en {
@@ -545,7 +560,7 @@ img { max-width: 100%; }
   font-size: clamp(0.72rem, 1.3vw, 1rem);
   letter-spacing: 0.5em;
   text-transform: uppercase;
-  color: rgba(249, 213, 242, 0.85);
+  color: rgba(122, 74, 99, 0.78);
   margin: 2px 0 0;
   padding-left: 0.5em; /* optical balance for letter-spacing in RTL page */
 }
@@ -554,7 +569,7 @@ img { max-width: 100%; }
   font-family: "Cairo", sans-serif;
   font-weight: 600;
   font-size: clamp(0.95rem, 1.6vw, 1.22rem);
-  color: var(--pink-pastel);
+  color: var(--magenta);
   margin: clamp(8px, 1.5vh, 16px) 0 0;
 }
 
@@ -563,14 +578,14 @@ img { max-width: 100%; }
   align-items: center;
   gap: 14px;
   font-size: clamp(1rem, 1.6vw, 1.25rem);
-  color: rgba(249, 213, 242, 0.85);
+  color: rgba(122, 74, 99, 0.85);
   margin: 0;
 }
 .script-en {
   font-family: "Great Vibes", cursive;
   font-size: clamp(1.7rem, 3vw, 2.5rem);
   line-height: 1.15;
-  background: linear-gradient(100deg, #F9D5F2, #ffffff 40%, #E85D99 70%, #F9D5F2);
+  background: linear-gradient(100deg, #B32A63, #E85D99 40%, #D93B7D 70%, #B32A63);
   background-size: 200% auto;
   -webkit-background-clip: text;
   background-clip: text;
@@ -595,9 +610,9 @@ img { max-width: 100%; }
   gap: 8px;
   padding: 9px 18px;
   border-radius: 999px;
-  background: rgba(249, 213, 242, 0.09);
-  border: 1px solid rgba(232, 93, 153, 0.38);
-  color: #FDEFF9;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(217, 59, 125, 0.28);
+  color: var(--berry);
   font-family: "Cairo", sans-serif;
   font-weight: 600;
   font-size: clamp(0.74rem, 1.1vw, 0.86rem);
@@ -620,7 +635,7 @@ img { max-width: 100%; }
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  color: rgba(249, 213, 242, 0.72);
+  color: rgba(122, 74, 99, 0.8);
   font-size: 0.78rem;
   z-index: 3;
   pointer-events: none;
@@ -1171,17 +1186,17 @@ svg.promise-heart { fill: currentColor; stroke: none; }
   gap: 16px;
   padding: 20px;
   border-radius: 24px;
-  background: rgba(249, 213, 242, 0.07);
-  border: 1px solid rgba(249, 213, 242, 0.16);
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(217, 59, 125, 0.16);
   color: inherit;
   text-decoration: none;
   transition: transform 0.3s var(--ease), background 0.3s, border-color 0.3s, box-shadow 0.3s;
 }
 .social-card:hover {
   transform: translateY(-4px);
-  background: rgba(249, 213, 242, 0.12);
+  background: rgba(255, 255, 255, 0.78);
   border-color: rgba(232, 93, 153, 0.5);
-  box-shadow: 0 26px 50px -24px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 26px 50px -24px rgba(43, 11, 30, 0.28);
 }
 
 .social-icon {
@@ -1198,11 +1213,11 @@ svg.promise-heart { fill: currentColor; stroke: none; }
 .social-icon--fb { background: linear-gradient(135deg, #1877F2, #3b5998); }
 
 .social-text { min-width: 0; }
-.social-text h3 { font-size: 1.02rem; font-weight: 800; color: #FFF3FA; }
+.social-text h3 { font-size: 1.02rem; font-weight: 800; color: var(--berry); }
 .social-text p {
   margin: 3px 0 0;
   font-size: 0.84rem;
-  color: rgba(249, 213, 242, 0.65);
+  color: var(--ink-soft);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1247,7 +1262,7 @@ svg.promise-heart { fill: currentColor; stroke: none; }
   font-size: clamp(2.3rem, 5.4vw, 3.9rem);
   line-height: 1.25;
   margin: 0;
-  background: linear-gradient(100deg, #F9D5F2, #ffffff 35%, #E85D99 65%, #F9D5F2);
+  background: linear-gradient(100deg, #B32A63, #E85D99 35%, #D93B7D 65%, #B32A63);
   background-size: 220% auto;
   -webkit-background-clip: text;
   background-clip: text;
@@ -1259,7 +1274,7 @@ svg.promise-heart { fill: currentColor; stroke: none; }
   font-weight: 800;
   font-size: clamp(1.02rem, 1.8vw, 1.4rem);
   letter-spacing: 0.08em;
-  color: var(--pink-pastel);
+  color: var(--berry);
   margin: 6px 0 0;
 }
 
@@ -1269,7 +1284,7 @@ svg.promise-heart { fill: currentColor; stroke: none; }
   justify-content: center;
   gap: 11px;
   margin: clamp(18px, 3vh, 30px) 0 0;
-  color: rgba(249, 213, 242, 0.72);
+  color: var(--ink-soft);
   font-family: "Cairo", sans-serif;
   font-size: 0.82rem;
 }
@@ -1277,7 +1292,8 @@ svg.promise-heart { fill: currentColor; stroke: none; }
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  border: 2px solid rgba(249, 213, 242, 0.4);
+  background: #fff;
+  border: 2px solid rgba(217, 59, 125, 0.35);
   object-fit: cover;
 }
 
@@ -1461,6 +1477,7 @@ svg.promise-heart { fill: currentColor; stroke: none; }
 
   body { background: #fff; }
 
+  .site-bg,
   .progress-track,
   .topbar,
   .dots,
