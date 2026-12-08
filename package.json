@@ -1,0 +1,13 @@
+{
+  "name": "queen-lingerie-arabic-scroll-presentation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Arabic RTL scroll presentation for Queen Lingerie Syria",
+  "type": "module",
+  "scripts": {
+    "browserless:check": "node --env-file-if-exists=.env.local scripts/browserless-check.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

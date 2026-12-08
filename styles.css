@@ -28,12 +28,19 @@
 *::after { box-sizing: border-box; }
 
 html {
-  scroll-behavior: smooth;
+  /* smoothness is driven by the tuned, interruptible scroller in app.js */
+  scroll-behavior: auto;
   scroll-snap-type: y mandatory;
+  overscroll-behavior-y: none;
+  -webkit-text-size-adjust: 100%;
 }
+
+/* set by app.js when a slide is taller than the viewport */
+html.snap-loose { scroll-snap-type: y proximity; }
 
 @media (max-width: 900px), (max-height: 700px) {
   html { scroll-snap-type: y proximity; }
+  html.snap-loose { scroll-snap-type: y proximity; }
 }
 
 body {
@@ -92,10 +99,13 @@ img { max-width: 100%; }
 }
 .progress-fill {
   height: 100%;
-  width: 0%;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: 100% 50%; /* grows from the right, matching the RTL flow */
   background: linear-gradient(90deg, var(--magenta), var(--rose), var(--pink-pastel));
   box-shadow: 0 0 12px rgba(232, 93, 153, 0.85);
-  transition: width 0.15s linear;
+  transition: transform 0.12s linear;
+  will-change: transform;
 }
 
 /* ------------------------- topbar ------------------------- */
@@ -163,25 +173,6 @@ img { max-width: 100%; }
   white-space: nowrap;
 }
 .counter-pill bdi { font-family: "Cairo", sans-serif; }
-
-.btn-print {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 16px;
-  border: 1px solid rgba(232, 93, 153, 0.55);
-  border-radius: 999px;
-  background: linear-gradient(135deg, rgba(217, 59, 125, 0.92), rgba(232, 93, 153, 0.92));
-  color: #FDEFF9;
-  font-family: "Cairo", sans-serif;
-  font-weight: 600;
-  font-size: 0.82rem;
-  cursor: pointer;
-  box-shadow: 0 8px 22px -10px rgba(217, 59, 125, 0.9);
-  transition: transform 0.25s var(--ease), box-shadow 0.25s;
-  white-space: nowrap;
-}
-.btn-print:hover { transform: translateY(-2px); box-shadow: 0 12px 26px -10px rgba(217, 59, 125, 1); }
 
 /* ------------------------- dots ------------------------- */
 
@@ -313,7 +304,7 @@ img { max-width: 100%; }
   align-items: center;
   overflow: hidden;
   scroll-snap-align: start;
-  scroll-snap-stop: always;
+  scroll-snap-stop: normal;
   padding: 104px clamp(20px, 4vw, 56px) 116px;
 }
 
@@ -422,10 +413,10 @@ img { max-width: 100%; }
 /* reveal on activation */
 .reveal {
   opacity: 0;
-  transform: translateY(26px);
+  transform: translateY(24px);
   transition:
-    opacity 0.85s var(--ease),
-    transform 0.85s var(--ease);
+    opacity 0.72s var(--ease),
+    transform 0.72s var(--ease);
   transition-delay: var(--rd, 0ms);
 }
 .slide.is-active .reveal {
@@ -615,18 +606,51 @@ img { max-width: 100%; }
 }
 .badge .icon { width: 15px; height: 15px; color: var(--rose); }
 
+/* Fixed to the viewport so it stays centred on phones even when the
+   cover content is taller than the screen. Centring uses auto margins
+   (not translateX) so the reveal transform cannot knock it off-centre. */
 .scroll-hint {
-  position: absolute;
-  bottom: 108px;
-  left: 50%;
-  transform: translateX(-50%);
+  position: fixed;
+  inset-inline: 0;
+  bottom: clamp(86px, 12vh, 122px);
+  width: max-content;
+  max-width: 90vw;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  color: rgba(249, 213, 242, 0.65);
+  color: rgba(249, 213, 242, 0.72);
   font-size: 0.78rem;
-  z-index: 2;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(16px);
+  transition:
+    opacity 0.3s var(--ease),
+    transform 0.3s var(--ease),
+    visibility 0s linear 0.3s;
+}
+
+.slide.is-active .scroll-hint {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 0.65s var(--ease) 0.45s,
+    transform 0.65s var(--ease) 0.45s,
+    visibility 0s;
+}
+
+.cover.is-active .scroll-hint.is-scrolled {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px);
+  transition:
+    opacity 0.25s var(--ease),
+    transform 0.25s var(--ease),
+    visibility 0s linear 0.25s;
 }
 .scroll-hint .icon {
   width: 18px;
@@ -791,6 +815,10 @@ img { max-width: 100%; }
 .marquee {
   position: relative;
   overflow: hidden;
+  /* the track is wider than the box; in RTL an oversized block is pushed
+     to the right edge and ends up entirely outside the frame, leaving the
+     box empty. Keep the strip LTR so it starts at the box's left edge. */
+  direction: ltr;
   border-radius: 26px;
   padding: 14px 0;
   background: rgba(249, 213, 242, 0.16);
@@ -1276,7 +1304,8 @@ svg.promise-heart { fill: currentColor; stroke: none; }
   .closing-brand { margin-top: 14px; }
 }
 
-@media (max-height: 660px) {
+/* desktop only: on phones there is still a clear band for the hint */
+@media (max-height: 660px) and (min-width: 901px) {
   .scroll-hint { display: none; }
 }
 
@@ -1323,9 +1352,6 @@ svg.promise-heart { fill: currentColor; stroke: none; }
   .brand-text small { display: none; }
   .brand-text strong { font-size: 0.92rem; }
 
-  .btn-print span { display: none; }
-  .btn-print { padding: 9px 11px; }
-
   .slide { padding: 88px 16px 100px; }
 
   .cover-script { flex-direction: column; gap: 2px; }
@@ -1361,6 +1387,57 @@ svg.promise-heart { fill: currentColor; stroke: none; }
   .nav-btn { padding: 9px 14px; font-size: 0.78rem; }
 
   .marquee img { height: 150px; }
+}
+
+/* ------------------- cover on phones (hint needs room) ------------------- */
+
+@media (max-width: 900px) and (max-height: 820px) {
+  .cover-inner { gap: 6px; }
+  .logo-ring { width: clamp(104px, 15vh, 150px); margin-bottom: 8px; }
+  .cover-title { font-size: clamp(1.6rem, 6vw, 2.1rem); }
+  .cover-script { gap: 6px; }
+  .badges { margin-top: 12px; gap: 6px; }
+  .badge { padding: 7px 12px; }
+}
+
+/* very short phones: drop the decorative sub-lines so "اسحبي للأسفل"
+   always keeps a clear band above the deck navigation */
+/* short phones: compact the hint instead of dropping it */
+@media (max-width: 900px) and (max-height: 660px) {
+  .scroll-hint {
+    bottom: 76px;
+    gap: 2px;
+    font-size: 0.72rem;
+  }
+  .scroll-hint .icon { width: 15px; height: 15px; }
+}
+
+@media (max-width: 900px) and (max-height: 720px) {
+  .cover-en,
+  .cover-script { display: none; }
+  .logo-ring { width: 104px; }
+}
+
+/* --------------------- smooth scrolling on phones --------------------- */
+
+/* Full-screen backdrop blurs over a moving page are the main reason
+   phones drop frames while scrolling — swap them for near-opaque fills. */
+@media (max-width: 900px), (hover: none), (pointer: coarse) {
+  .topbar,
+  .dots,
+  .deck-nav,
+  .pillar,
+  .badge {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .topbar {
+    background: linear-gradient(180deg, rgba(43, 11, 30, 0.97), rgba(43, 11, 30, 0.9));
+  }
+  .deck-nav { background: rgba(43, 11, 30, 0.94); }
+  .pillar { background: rgba(249, 213, 242, 0.42); }
+  .badge { background: rgba(249, 213, 242, 0.14); }
+  .glow { filter: blur(56px); }
 }
 
 /* ------------------------- reduced motion ------------------------- */

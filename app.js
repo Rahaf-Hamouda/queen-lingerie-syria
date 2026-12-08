@@ -2,13 +2,19 @@
   "use strict";
 
   const slides = Array.from(document.querySelectorAll(".slide"));
+  if (!slides.length) return;
+
+  const root = document.documentElement;
   const dotsNav = document.getElementById("dots");
   const counterEl = document.getElementById("currentSlide");
   const prevBtn = document.getElementById("prevBtn");
   const nextBtn = document.getElementById("nextBtn");
-  const printBtn = document.getElementById("printBtn");
   const progressFill = document.getElementById("progressFill");
-  let current = 0;
+  const scrollHint = document.getElementById("scrollHint");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const wideScreen = window.matchMedia("(min-width: 901px)");
+
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 
   /* ---------- build heart dots ---------- */
   const heartPath = "M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z";
@@ -26,124 +32,293 @@
 
   const dots = Array.from(dotsNav.children);
 
-  /* ---------- state ---------- */
-  function applyStagger(slide) {
-    slide.querySelectorAll(".reveal").forEach((el, k) => {
-      el.style.setProperty("--rd", `${120 + k * 85}ms`);
-    });
-  }
+  /* ----------------------------------------------------------------
+     Geometry is measured only when the layout actually changes, so the
+     scroll handler never forces a reflow (that is what made the old
+     version stutter on phones).
+     ---------------------------------------------------------------- */
+  let tops = [];
+  let vh = window.innerHeight || 1;
+  let maxY = 0;
+  let current = -1;
 
-  function setActive(i) {
-    if (i === current && slides[i].classList.contains("is-active")) return;
-    current = i;
-    slides.forEach((s, j) => s.classList.toggle("is-active", j === i));
-    dots.forEach((d, j) => {
-      d.classList.toggle("is-active", j === i);
-      if (j === i) d.setAttribute("aria-current", "true");
-      else d.removeAttribute("aria-current");
-    });
-    counterEl.textContent = String(i + 1);
-    prevBtn.disabled = i === 0;
-    nextBtn.disabled = i === slides.length - 1;
-    applyStagger(slides[i]);
-    history.replaceState(null, "", `#slide-${i + 1}`);
-  }
+  function measure() {
+    vh = window.innerHeight || 1;
 
-  function goTo(i) {
-    const target = Math.max(0, Math.min(slides.length - 1, i));
-    slides[target].scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+    const nextTops = [];
+    let tallest = 0;
 
-  prevBtn.addEventListener("click", () => goTo(current - 1));
-  nextBtn.addEventListener("click", () => goTo(current + 1));
-  printBtn.addEventListener("click", () => window.print());
-
-  /* ---------- active slide by scroll position ---------- */
-  let ticking = false;
-
-  function updateFromScroll() {
-    ticking = false;
-
-    const mid = window.scrollY + window.innerHeight * 0.5;
-    let best = 0;
-    let bestDist = Infinity;
-
-    slides.forEach((s, i) => {
-      const top = s.offsetTop;
-      const bottom = top + s.offsetHeight;
-      if (mid >= top && mid < bottom) {
-        best = i;
-        bestDist = 0;
-      } else {
-        const d = Math.min(Math.abs(mid - top), Math.abs(mid - bottom));
-        if (bestDist !== 0 && d < bestDist) {
-          bestDist = d;
-          best = i;
-        }
-      }
+    slides.forEach((slide) => {
+      const rect = slide.getBoundingClientRect();
+      nextTops.push(Math.round(rect.top + window.scrollY));
+      if (rect.height > tallest) tallest = rect.height;
     });
 
-    if (best !== current) setActive(best);
+    tops = nextTops;
+    maxY = Math.max(0, Math.round(root.scrollHeight - vh));
 
-    const max = document.documentElement.scrollHeight - window.innerHeight;
-    progressFill.style.width = `${max > 0 ? Math.min(100, (window.scrollY / max) * 100) : 0}%`;
+    /* Mandatory snapping only feels right while a slide fits the screen.
+       A slide taller than the viewport would trap its lower half, so we
+       fall back to gentle proximity snapping in that case. */
+    root.classList.toggle("snap-loose", tallest > vh * 1.12);
   }
 
-  function requestUpdate() {
-    if (!ticking) {
-      ticking = true;
-      requestAnimationFrame(updateFromScroll);
+  /* ----------------------------------------------------------------
+     Eased scroller: tuned duration, interruptible by any user input.
+     ---------------------------------------------------------------- */
+  let rafId = 0;
+
+  function easeInOutQuart(t) {
+    return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
+  }
+
+  function stopScrolling() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
     }
   }
 
-  window.addEventListener("scroll", requestUpdate, { passive: true });
-  window.addEventListener("resize", requestUpdate);
+  function scrollToY(targetY) {
+    stopScrolling();
+
+    const from = window.scrollY;
+    const to = Math.max(0, Math.min(maxY, Math.round(targetY)));
+    const distance = to - from;
+
+    if (Math.abs(distance) < 1) return;
+
+    if (reduceMotion.matches) {
+      window.scrollTo(0, to);
+      return;
+    }
+
+    /* ~0.5s for a single slide, capped so a long jump never drags */
+    const duration = Math.min(880, 440 + (Math.abs(distance) / vh) * 95);
+    let start = 0;
+
+    const step = (now) => {
+      if (!start) start = now;
+      const t = Math.min(1, (now - start) / duration);
+      window.scrollTo(0, from + distance * easeInOutQuart(t));
+      rafId = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+
+    rafId = requestAnimationFrame(step);
+  }
+
+  function goTo(index) {
+    const target = Math.max(0, Math.min(slides.length - 1, index));
+    scrollToY(tops[target]);
+  }
+
+  /* ---------- active slide, progress bar, hash ---------- */
+  let hashTimer = 0;
+
+  function setActive(index) {
+    if (index === current) return;
+    current = index;
+
+    slides.forEach((slide, i) => slide.classList.toggle("is-active", i === index));
+
+    dots.forEach((dot, i) => {
+      const on = i === index;
+      dot.classList.toggle("is-active", on);
+      if (on) dot.setAttribute("aria-current", "true");
+      else dot.removeAttribute("aria-current");
+    });
+
+    if (counterEl) counterEl.textContent = String(index + 1);
+    if (prevBtn) prevBtn.disabled = index === 0;
+    if (nextBtn) nextBtn.disabled = index === slides.length - 1;
+
+    slides[index].querySelectorAll(".reveal").forEach((el, k) => {
+      el.style.setProperty("--rd", `${80 + k * 70}ms`);
+    });
+
+    window.clearTimeout(hashTimer);
+    hashTimer = window.setTimeout(() => {
+      const hash = `#slide-${index + 1}`;
+      if (location.hash === hash) return;
+      try {
+        history.replaceState(null, "", hash);
+      } catch (err) {
+        /* file:// and some sandboxed previews refuse this */
+      }
+    }, 180);
+  }
+
+  function updateFromScroll() {
+    const y = window.scrollY;
+
+    let index = 0;
+    if (maxY > 0 && y >= maxY - 2) {
+      index = slides.length - 1;
+    } else {
+      const probe = y + vh * 0.5;
+      for (let i = slides.length - 1; i >= 0; i -= 1) {
+        if (probe >= tops[i]) {
+          index = i;
+          break;
+        }
+      }
+    }
+
+    if (index !== current) setActive(index);
+
+    if (progressFill) {
+      const ratio = maxY > 0 ? Math.min(1, Math.max(0, y / maxY)) : 0;
+      progressFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    }
+
+    if (scrollHint) scrollHint.classList.toggle("is-scrolled", y > 40);
+  }
+
+  let frameQueued = false;
+  function onScroll() {
+    if (frameQueued) return;
+    frameQueued = true;
+    requestAnimationFrame(() => {
+      frameQueued = false;
+      updateFromScroll();
+    });
+  }
+
+  window.addEventListener("scroll", onScroll, { passive: true });
+
+  /* ---------- re-measure on layout changes ---------- */
+  let resizeTimer = 0;
+  let lastWidth = window.innerWidth;
+
+  function scheduleMeasure(realign) {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      measure();
+
+      /* A width change (rotation, window resize) can leave us between two
+         slides — put the active one back under the topbar. */
+      if (realign && current >= 0) window.scrollTo(0, Math.min(maxY, tops[current]));
+
+      updateFromScroll();
+    }, 120);
+  }
+
+  window.addEventListener("resize", () => {
+    const width = window.innerWidth;
+    const widthChanged = Math.abs(width - lastWidth) > 2;
+    lastWidth = width;
+
+    if (widthChanged) stopScrolling();
+    scheduleMeasure(widthChanged);
+  }, { passive: true });
+
+  if ("ResizeObserver" in window) {
+    const observer = new ResizeObserver(() => scheduleMeasure(false));
+    observer.observe(document.getElementById("deck") || document.body);
+  }
+
+  /* Images and fonts can grow the slides after the browser has already
+     honoured a #slide-N hash, leaving a deep link parked mid-slide. When
+     we arrived through a hash, snap back onto that slide's top once the
+     final layout is in. */
+  window.addEventListener("load", () => {
+    const deepLink = /slide-\d+/.test(location.hash);
+    scheduleMeasure(deepLink);
+  }, { once: true });
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => scheduleMeasure(false));
+  }
+
+  /* ---------- controls ---------- */
+  if (prevBtn) prevBtn.addEventListener("click", () => goTo(current - 1));
+  if (nextBtn) nextBtn.addEventListener("click", () => goTo(current + 1));
+
+  document.addEventListener("click", (event) => {
+    const link = event.target && event.target.closest && event.target.closest('a[href^="#slide-"]');
+    if (!link) return;
+
+    const match = /slide-(\d+)/.exec(link.getAttribute("href"));
+    if (!match) return;
+
+    event.preventDefault();
+    goTo(parseInt(match[1], 10) - 1);
+  });
+
+  /* manual scrolling always wins over our animation */
+  ["wheel", "touchstart", "pointerdown"].forEach((type) => {
+    window.addEventListener(type, stopScrolling, { passive: true });
+  });
 
   /* ---------- keyboard (RTL aware) ---------- */
-  document.addEventListener("keydown", (e) => {
-    const tag = e.target && e.target.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
 
-    switch (e.key) {
+    const target = event.target;
+    const tag = target && target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (target && target.isContentEditable) return;
+
+    switch (event.key) {
       case "ArrowLeft":
       case "PageDown":
-        e.preventDefault();
+        event.preventDefault();
         goTo(current + 1);
         break;
       case "ArrowRight":
       case "PageUp":
-        e.preventDefault();
+        event.preventDefault();
         goTo(current - 1);
         break;
       case "ArrowDown":
       case "ArrowUp":
-        if (window.matchMedia("(min-width: 901px)").matches) {
-          e.preventDefault();
-          goTo(current + (e.key === "ArrowDown" ? 1 : -1));
+        /* on phones the arrows belong to normal page scrolling */
+        if (wideScreen.matches) {
+          event.preventDefault();
+          goTo(current + (event.key === "ArrowDown" ? 1 : -1));
         }
         break;
       case "Home":
-        e.preventDefault();
+        event.preventDefault();
         goTo(0);
         break;
       case "End":
-        e.preventDefault();
+        event.preventDefault();
         goTo(slides.length - 1);
         break;
     }
   });
 
-  /* ---------- marquee: duplicate track for seamless loop ---------- */
+  /* ---------- marquee: seamless loop, paused while off-screen ---------- */
   const track = document.querySelector(".marquee-track");
-  if (track) track.innerHTML += track.innerHTML;
+  if (track) {
+    track.innerHTML += track.innerHTML;
+
+    if ("IntersectionObserver" in window) {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          track.style.animationPlayState = entry.isIntersecting ? "running" : "paused";
+        });
+      }, { rootMargin: "100px 0px" });
+
+      observer.observe(track);
+    }
+  }
 
   /* ---------- init ---------- */
-  const hashMatch = location.hash.match(/slide-(\d+)/);
-  const startIdx = Math.max(0, Math.min(slides.length - 1, hashMatch ? parseInt(hashMatch[1], 10) - 1 : 0));
+  function init() {
+    measure();
 
-  requestAnimationFrame(() => {
-    if (startIdx > 0) window.scrollTo({ top: slides[startIdx].offsetTop, behavior: "auto" });
-    setActive(startIdx);
+    const match = /slide-(\d+)/.exec(location.hash);
+    const start = match
+      ? Math.max(0, Math.min(slides.length - 1, parseInt(match[1], 10) - 1))
+      : 0;
+
+    if (start > 0) window.scrollTo(0, Math.min(maxY, tops[start]));
+
+    setActive(start);
     updateFromScroll();
-  });
+  }
+
+  requestAnimationFrame(init);
 })();
